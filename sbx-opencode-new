@@ -13,6 +13,11 @@ if [ -z "${SBX_KITS_DIR:-}" ]; then
   fi
 fi
 
+if ! [ -f "./sbxenv.yaml" ]; then
+  echo "Copying 'sbxenv.yaml' template in $PWD" >&2
+  cp "$SCRIPT_DIR"/sbxenv.yaml .
+fi
+
 get_free_port() {
   python3 -c '
 import socket
