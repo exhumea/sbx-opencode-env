@@ -43,7 +43,7 @@ args:
   defaultImageModel:
     # cf. <https://openrouter.ai/models?output_modalities=image&variant=free>
     # or <https://models.dev/experimental/v2.0/api.json?type=image>
-    default: 'openrouter/recraft/recraft-v4.1-flash-v2:free'
+    default: '' # 'openrouter/provider/model'
     description: 'Default model for image generation in OpenCode'
   opencodeApiKey:
     default: ''
@@ -67,7 +67,6 @@ args:
   #   description: 'Directory for project data'
 
 entrypoint: ['opencode'] # or "/bin/bash"
-# cmd: ["pair", "--url", "http://127.0.0.1:${{ env.args.hostPort }}"]
 
 kits:
   - ${{ env.args.kitsDir }}/opencode

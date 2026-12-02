@@ -26,12 +26,12 @@ First of all, clone this repo and `git submodule update --init`.
 #### Post-installation steps
 
 1. Run `sbx login` (after [creating your Docker account if needed](https://app.docker.com/signup))
-   - Run `sbx policy init allow-all` to allow all outgoing network traffic from sandboxes
+   - Run `sbx policy init allow-all` to allow all outgoing network traffic from sandboxes by default
    - Run `sbx diagnose` to spot any issue in your setup
    - You may tweak `sbx settings`, in particular `sbx settings set telemetry.disabled true`
 
 2. Install some skills with [`npx skills add -g`](https://www.skills.sh/), and then import them in `sbx` with `sbx skills import -f`
-   - Later on, you may update your skills with `npx skills update -g` and then `sbx skills import -f`
+   - Later on, you may update your skills with `npx -yq skills update -g` and then `sbx skills import -f`
 
 3. Store your credentials with
 [`sbx secret import` and/or `sbx secret set[-custom]`](https://docs.docker.com/ai/sandboxes/configuration/credentials/):
@@ -48,6 +48,8 @@ First of all, clone this repo and `git submodule update --init`.
    - For each [Gitlab instance][glab]:
      1. [SSH authentication and signing](https://docs.gitlab.com/user/ssh/#add-an-ssh-key-to-your-gitlab-account)
      2. `glab auth login`
+     3. Retrieve your SSH server pubkey with `ssh-keyscan -p 22 -t ed25519 <GITLAB_INSTANCE> | grep -v '^#' | cut -d' ' -f2-`
+     and save it under `hosts.<GITLAB_INSTANCE>.ssh_server_key` in `glab config edit`
 
 5. Launch `BUILD_ONLY=1 ./sbx-opencode-new` to build kits once (<!> you need at least 8192mb of RAM to build kits)
 
@@ -55,8 +57,8 @@ First of all, clone this repo and `git submodule update --init`.
 > To be able to create sandboxes from any repo in your machine:
 >
 > - add the current folder to your `PATH`
-> - then copy `sbxenv.yaml` at the root of your repo
->   - _advanced: you may tweak the copied `sbxenv.yaml`, e.g. commenting out any useless kits_
+> - copy manually `sbxenv.yaml` at the root of your repo (automatic when running `sbx-opencode-new` if missing)
+>   - _advanced: you may tweak the copied `sbxenv.yaml`, e.g. commenting out any useless kits, or adding new kits_
 
 #### Optional software for client _(= any device on your network)_
 
@@ -64,7 +66,8 @@ First of all, clone this repo and `git submodule update --init`.
 |-|-|
 |_OpenCode desktop_ app|Refer to [official guide](https://opencode.ai/desktop)|
 |_OpenCode mobile_ app|Install [community mobile app](https://getopencode.app/) (or [official mobile app](https://opencode.ai/mobile))|
-|_Marmalade STT mobile_ app|Refer to [repo instructions](https://github.com/maxwhipw/marmalade-stt-android#install)|
+|[STT] _Marmalade_ mobile app|Refer to [repo instructions](https://github.com/maxwhipw/marmalade-stt-android#install)|
+|[STT] _Hex_ (by OpenCode creators)|Refer to [official guide](https://anoma.ly/hex/)|
 
 ### New sandbox
 
