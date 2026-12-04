@@ -43,7 +43,7 @@ args:
   defaultImageModel:
     # cf. <https://openrouter.ai/models?output_modalities=image&variant=free>
     # or <https://models.dev/experimental/v2.0/api.json?type=image>
-    default: '' # 'openrouter/provider/model'
+    default: '' # 'openrouter/<provider>/<model>'
     description: 'Default model for image generation in OpenCode'
   opencodeApiKey:
     default: ''
@@ -99,6 +99,12 @@ secrets:
   gitlab: # TODO? conditional?
     command: glab config get token --host "${{ env.args.glabHost }}"
     snapshot: true # cache command value
+
+bindings:
+  gitlab:
+    apiKey:
+      domains:
+        - ${{ env.args.glabHost }}
 
 env:
   GITLAB_HOST: ${{ env.args.glabHost }}

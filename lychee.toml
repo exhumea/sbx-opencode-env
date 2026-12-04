@@ -1,6 +1,31 @@
-# Ref: <https://github.com/lycheeverse/lychee/blob/master/lychee.example.toml>
+# Ref: <https://github.com/lycheeverse/lychee/blob/lychee-v0.24.2/lychee.example.toml>
 # Only run on demand and from the scheduled workflow (.github/workflows/links.yml).
 
+# General
+no_progress = false
+verbose = "info"
+exclude = []
+
+# Retry/timeout behavior
 max_retries = 2
 retry_wait_time = 2
-timeout = 20
+timeout = 10
+
+# Security
+require_https = true
+insecure = false
+accept = ["200..=204"]
+max_redirects = 1
+
+# Root path to use when checking absolute local links, must be an absolute path
+root_dir = "."
+
+# Check mail addresses
+include_mail = false
+
+# Caching
+cache = true
+max_cache_age = "1d"
+
+# Only check local files
+#offline = true
