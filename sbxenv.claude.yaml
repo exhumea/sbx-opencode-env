@@ -1,0 +1,8 @@
+# Ref: <https://docs.docker.com/ai/sandboxes/configuration/environment-files/>
+# Claude Code overlay, deep-merged on top of 'sbxenv.yaml' by 'sbx-claude-new'
+# (credentials: 'sbx secret set -g anthropic')
+schemaVersion: '1'
+agent: claude # built-in agent, default entrypoint
+
+kits:
+  - ${{ env.args.kitsDir }}/claude-sbx-statusline

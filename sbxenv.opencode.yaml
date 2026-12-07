@@ -1,0 +1,45 @@
+# Ref: <https://docs.docker.com/ai/sandboxes/configuration/environment-files/>
+# OpenCode overlay, deep-merged on top of 'sbxenv.yaml' by 'sbx-opencode-new'
+schemaVersion: '1'
+agent: opencode
+
+args:
+  hostPort:
+    required: true
+    description: 'Host port for OpenCode service'
+  defaultModel:
+    # cf. <https://models.dev/providers/opencode/>
+    default: 'opencode/deepseek-v4.1-flash-free'
+    description: 'Default model in OpenCode'
+  defaultImageModel:
+    # cf. <https://openrouter.ai/models?output_modalities=image&variant=free>
+    # or <https://models.dev/experimental/v2.0/api.json?type=image>
+    default: '' # 'openrouter/<provider>/<model>'
+    description: 'Default model for image generation in OpenCode'
+  opencodeApiKey:
+    default: ''
+    description: 'API key for OpenCode Console (optional)'
+  # Other AI providers
+  cloudflareAccountId:
+    default: ''
+    description: 'Account ID when using Cloudflare AI provider (optional)'
+  freePiVersion:
+    default: ''
+    description: 'Version of free-pi client to use this provider (optional)'
+
+entrypoint: ['opencode'] # or "/bin/bash"
+
+kits:
+  - ${{ env.args.kitsDir }}/opencode
+
+ports:
+  - sandbox: 4123
+    host: ${{ env.args.hostPort }}
+    hostIP: 0.0.0.0 # <!> should only run on trusted networks
+
+env:
+  FREEPI_VERSION: ${{ env.args.freePiVersion }}
+  OPENCODE_MODEL: ${{ env.args.defaultModel }}
+  OPENCODE_IMAGE_MODEL: ${{ env.args.defaultImageModel }}
+  OPENCODE_API_KEY: ${{ env.args.opencodeApiKey }} # auth proxy does NOT work for this provider (TLS fingerprinting)
+  CLOUDFLARE_ACCOUNT_ID: ${{ env.args.cloudflareAccountId }}

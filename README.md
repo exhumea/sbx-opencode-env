@@ -39,6 +39,7 @@ First of all, clone this repo and `git submodule update --init`.
 3. Store your credentials with
 [`sbx secret import` and/or `sbx secret set[-custom]`](https://docs.docker.com/ai/sandboxes/configuration/credentials/):
    - API keys for model providers (cf. below for a table of nice providers)
+   - For Claude Code sandboxes: `sbx secret set -g anthropic` (API key or OAuth token)
      - If you need an unsupported model provider, add it manually in [`sbx-kits-contrib/opencode/files/home/.config/opencode/opencode.json`](./sbx-kits-contrib/opencode/files/home/.config/opencode/opencode.json)
    - TODO: to simplify credentials and models management, add a self-hosted model gateway ([LiteLLM](https://docs.litellm.ai/docs/simple_proxy), [Bifrost](https://www.getmaxim.ai/llm-gateway), [langfuse](https://langfuse.com/self-hosting/configuration/ai-gateway), [AgentRouter](https://theagentrouter.ai/), [LLM Gateway](https://llmgateway.io/open-source), ... ?)
 
@@ -54,14 +55,19 @@ First of all, clone this repo and `git submodule update --init`.
      3. Retrieve your SSH server pubkey with `ssh-keyscan -p 22 -t ed25519 <GITLAB_INSTANCE> | grep -v '^#' | cut -d' ' -f2-`
      and save it under `hosts.<GITLAB_INSTANCE>.ssh_server_key` in `glab config edit`
 
-5. Launch `BUILD_ONLY=1 ./sbx-opencode-new` to build kits once (<!> you need at least 8192mb of RAM to build kits)
+5. Launch `BUILD_ONLY=1 ./sbx-opencode-new` (and/or `BUILD_ONLY=1 ./sbx-claude-new`) to build kits once
+(<!> you need at least 8192mb of RAM to build kits)
 
 > [!TIP]
 > To be able to create sandboxes from any repo in your machine:
 >
 > - add the current folder to your `PATH`
-> - copy manually `sbxenv.yaml` at the root of your repo (automatic when running `sbx-opencode-new` if missing)
+> - copy manually `sbxenv.yaml` at the root of your repo (automatic when running `sbx-<agent>-new` if missing)
 >   - _advanced: you may tweak the copied `sbxenv.yaml`, e.g. commenting out any useless kits, or adding new kits_
+>   - _advanced: `sbxenv.yaml` is shared by all agents, and deep-merged with an agent overlay `sbxenv.<agent>.yaml`
+>     (taken from your repo if present, else from this folder)_
+>   - _legacy: a copied `sbxenv.yaml` declaring `agent:` is still used alone by `sbx-opencode-new`,
+>     replace it with the current template to also use `sbx-claude-new`_
 
 #### Optional software for client _(= any device on your network)_
 
@@ -83,6 +89,14 @@ First of all, clone this repo and `git submodule update --init`.
 
 > [!WARNING]
 > Before starting a _session_ in your client app, carefully select the working directory
+
+### New Claude Code sandbox
+
+Launch `sbx-claude-new` from your repo: Claude Code starts in your terminal.
+
+- One sandbox per repo by default (named `cc-<repo-folder>`), use `NAME=<sandbox-name>` for more
+- Running `sbx-claude-new` again re-attaches to the existing sandbox
+- Pass arguments to Claude Code after `--`, e.g. `sbx-claude-new -- --continue`
 
 ### Nice providers for tokens
 

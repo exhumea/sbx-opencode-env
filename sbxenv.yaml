@@ -1,6 +1,7 @@
 # Ref: <https://docs.docker.com/ai/sandboxes/configuration/environment-files/>
+# Agent-agnostic part (forges, Git auth/signing, workspace), deep-merged with an
+# agent overlay 'sbxenv.<agent>.yaml' by 'sbx-<agent>-new' scripts
 schemaVersion: '1'
-agent: opencode
 
 args:
   # GitHub
@@ -32,29 +33,6 @@ args:
   gitSshSigningKey:
     required: true
     description: 'SSH key to use for Git signing'
-  # OpenCode
-  hostPort:
-    required: true
-    description: 'Host port for OpenCode service'
-  defaultModel:
-    # cf. <https://models.dev/providers/opencode/>
-    default: 'opencode/deepseek-v4.1-flash-free'
-    description: 'Default model in OpenCode'
-  defaultImageModel:
-    # cf. <https://openrouter.ai/models?output_modalities=image&variant=free>
-    # or <https://models.dev/experimental/v2.0/api.json?type=image>
-    default: '' # 'openrouter/<provider>/<model>'
-    description: 'Default model for image generation in OpenCode'
-  opencodeApiKey:
-    default: ''
-    description: 'API key for OpenCode Console (optional)'
-  # Other AI providers
-  cloudflareAccountId:
-    default: ''
-    description: 'Account ID when using Cloudflare AI provider (optional)'
-  freePiVersion:
-    default: ''
-    description: 'Version of free-pi client to use this provider (optional)'
   # Paths (relative to this file)
   clone:
     default: false
@@ -66,10 +44,7 @@ args:
   #   default: '../data'
   #   description: 'Directory for project data'
 
-entrypoint: ['opencode'] # or "/bin/bash"
-
 kits:
-  - ${{ env.args.kitsDir }}/opencode
   # mixins
   - ${{ env.args.kitsDir }}/github-ssh
   - source: ${{ env.args.kitsDir }}/gitlab
@@ -87,11 +62,6 @@ kits:
       gitEmail: ${{ env.args.gitEmail }}
       gitSshSigningKey: ${{ env.args.gitSshSigningKey }}
 
-ports:
-  - sandbox: 4123
-    host: ${{ env.args.hostPort }}
-    hostIP: 0.0.0.0 # <!> should only run on trusted networks
-
 secrets:
   github: # TODO? conditional?
     command: gh auth token -u "${{ env.args.ghUser }}"
@@ -108,11 +78,6 @@ bindings:
 
 env:
   GITLAB_HOST: ${{ env.args.glabHost }}
-  FREEPI_VERSION: ${{ env.args.freePiVersion }}
-  OPENCODE_MODEL: ${{ env.args.defaultModel }}
-  OPENCODE_IMAGE_MODEL: ${{ env.args.defaultImageModel }}
-  OPENCODE_API_KEY: ${{ env.args.opencodeApiKey }} # auth proxy does NOT work for this provider (TLS fingerprinting)
-  CLOUDFLARE_ACCOUNT_ID: ${{ env.args.cloudflareAccountId }}
 
 workspace:
   path: ${{ env.projectDir }}
