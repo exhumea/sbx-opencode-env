@@ -1,5 +1,5 @@
 #!/bin/bash
-# Usage: [NAME=<sandbox-name>] [BUILD_ONLY=1] $0 [extra sbx env args] [-- claude args]
+# Usage: [SBX_NAME=<sandbox-name>] [BUILD_ONLY=1] $0 [extra sbx env args] [-- claude args]
 #
 # Creates (or re-attaches to) a Claude Code sandbox for the current repo, in the terminal.
 
@@ -14,25 +14,26 @@ sbx_resolve_env_files claude
 
 # One sandbox per repo by default (sbx re-attaches when it already exists)
 repo_slug=$(basename "$PWD" | tr '[:upper:]' '[:lower:]' | tr -cs 'a-z0-9-' '-' | sed -E 's/^-+|-+$//g')
-NAME=${NAME:-cc-$repo_slug}
+SBX_NAME=${SBX_NAME:-cc-$repo_slug}
 
 sbx_resolve_forge_identity
 sbx_common_env_args
+sbx_filter_declared_env_args "${ENV_ARGS[@]}"
 
 if [ "${BUILD_ONLY:-}" = 1 ]; then
   echo "Only building sandbox..." >&2
-  sbx env create "${ENV_FILES[@]}" --name "$NAME" "${ENV_ARGS[@]}" "${@}"
+  sbx env create "${ENV_FILES[@]}" --name "$SBX_NAME" "${FILTERED_ENV_ARGS[@]}" "${@}"
   exit 0
 fi
 
 # SSH-agent filtering: reuse the live filtered agent of this sandbox, if any
-ssh_dir="/tmp/sbx-$NAME-ssh"
+ssh_dir="/tmp/sbx-$SBX_NAME-ssh"
 ssh_auth_sock=$(sbx_find_ssh_agent_socket "$ssh_dir")
 if [ -z "$ssh_auth_sock" ]; then
   ssh_auth_sock=$(sbx_start_ssh_agent_filter "$ssh_dir")
 fi
 
-echo NAME="$NAME"
+echo SBX_NAME="$SBX_NAME"
 echo SSH_AUTH_SOCK="$ssh_auth_sock"
 
-SSH_AUTH_SOCK="$ssh_auth_sock" exec sbx env run "${ENV_FILES[@]}" --force --name "$NAME" "${ENV_ARGS[@]}" "${@}"
+SSH_AUTH_SOCK="$ssh_auth_sock" exec sbx env run "${ENV_FILES[@]}" --force --name "$SBX_NAME" "${FILTERED_ENV_ARGS[@]}" "${@}"

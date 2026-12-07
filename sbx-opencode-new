@@ -36,6 +36,8 @@ env_args=(
   --env-arg cloudflareAccountId="${CLOUDFLARE_ACCOUNT_ID:-}"
   --env-arg freePiVersion="$FREEPI_VERSION"
 )
+sbx_filter_declared_env_args "${env_args[@]}"
+env_args=("${FILTERED_ENV_ARGS[@]}")
 
 if [ "${BUILD_ONLY:-}" = 1 ]; then
   echo "Only building sandbox..." >&2

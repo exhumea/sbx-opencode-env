@@ -94,7 +94,7 @@ First of all, clone this repo and `git submodule update --init`.
 
 Launch `sbx-claude-new` from your repo: Claude Code starts in your terminal.
 
-- One sandbox per repo by default (named `cc-<repo-folder>`), use `NAME=<sandbox-name>` for more
+- One sandbox per repo by default (named `cc-<repo-folder>`), use `SBX_NAME=<sandbox-name>` for more
 - Running `sbx-claude-new` again re-attaches to the existing sandbox
 - Pass arguments to Claude Code after `--`, e.g. `sbx-claude-new -- --continue`
 

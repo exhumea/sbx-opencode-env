@@ -146,3 +146,33 @@ sbx_start_ssh_agent_filter() {
   sock=$(cd "$ssh_dir" && ssh-agent-filter "${ssh_agent_filter_args[@]}" | sed -nE "s/^SSH_AUTH_SOCK='([^']+)';.+/\1/p")
   echo "$sock"
 }
+
+# Print argument names declared under top-level 'args:' in the ENV_FILES
+# (expects the 2-space indentation of the templates)
+sbx_declared_args() {
+  awk '
+    /^[^[:space:]#]/ { in_args = ($0 ~ /^args:/); next }
+    in_args && match($0, /^  [A-Za-z0-9_]+:/) { print substr($0, 3, RLENGTH - 3) }
+  ' "${ENV_FILES[@]}" | sort -u
+}
+
+# Filter "--env-arg name=value" pairs of the given args down to the ones the
+# ENV_FILES declare (sbx rejects undeclared ones, e.g. GitLab args when GitLab
+# kits are commented out); result in the FILTERED_ENV_ARGS array
+sbx_filter_declared_env_args() {
+  local declared name
+  declared=$(sbx_declared_args)
+  FILTERED_ENV_ARGS=()
+  while [ $# -gt 0 ]; do
+    if [ "$1" = --env-arg ] && [ $# -ge 2 ]; then
+      name=${2%%=*}
+      if grep -qxF "$name" <<<"$declared"; then
+        FILTERED_ENV_ARGS+=("$1" "$2")
+      fi
+      shift 2
+    else
+      FILTERED_ENV_ARGS+=("$1")
+      shift
+    fi
+  done
+}
