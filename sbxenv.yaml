@@ -9,20 +9,20 @@ args:
     required: true
     pattern: '^$|^[A-Za-z0-9][A-Za-z0-9-]*$'
     description: 'GitHub user account (authenticated via gh, picks active account if empty)'
-  # Gitlab
-  glabHost:
-    required: true
-    pattern: '^$|^[A-Za-z0-9][A-Za-z0-9.-]*$'
-    description: 'Domain for Gitlab instance'
-  glabHostKey:
-    required: true
-    description: 'Known SSH key for Gitlab instance'
-  glabSshHost:
-    required: true
-    description: 'Custom SSH host:port for Gitlab instance (optional)'
-  glabContainerRegistryDomains:
-    required: true
-    description: 'Custom container registry domains for Gitlab instance (optional)'
+  # # Gitlab
+  # glabHost:
+  #   required: true
+  #   pattern: '^$|^[A-Za-z0-9][A-Za-z0-9.-]*$'
+  #   description: 'Domain for Gitlab instance'
+  # glabHostKey:
+  #   required: true
+  #   description: 'Known SSH key for Gitlab instance'
+  # glabSshHost:
+  #   required: true
+  #   description: 'Custom SSH host:port for Gitlab instance (optional)'
+  # glabContainerRegistryDomains:
+  #   required: true
+  #   description: 'Custom container registry domains for Gitlab instance (optional)'
   # Git auth/signing
   gitName:
     required: true
@@ -47,15 +47,15 @@ args:
 kits:
   # mixins
   - ${{ env.args.kitsDir }}/github-ssh
-  - source: ${{ env.args.kitsDir }}/gitlab
-    args:
-      host: ${{ env.args.glabHost }}
-      sshHost: ${{ env.args.glabSshHost }}
-      containerRegistryDomains: ${{ env.args.glabContainerRegistryDomains }}
-  - source: ${{ env.args.kitsDir }}/gitlab-ssh
-    args:
-      host: ${{ env.args.glabHost }}
-      hostKey: ${{ env.args.glabHostKey }}
+  # - source: ${{ env.args.kitsDir }}/gitlab
+  #   args:
+  #     host: ${{ env.args.glabHost }}
+  #     sshHost: ${{ env.args.glabSshHost }}
+  #     containerRegistryDomains: ${{ env.args.glabContainerRegistryDomains }}
+  # - source: ${{ env.args.kitsDir }}/gitlab-ssh
+  #   args:
+  #     host: ${{ env.args.glabHost }}
+  #     hostKey: ${{ env.args.glabHostKey }}
   - source: ${{ env.args.kitsDir }}/git-ssh-sign
     args:
       gitName: ${{ env.args.gitName }}
@@ -66,18 +66,18 @@ secrets:
   github: # TODO? conditional?
     command: gh auth token -u "${{ env.args.ghUser }}"
     snapshot: true # cache command value
-  gitlab: # TODO? conditional?
-    command: glab config get token --host "${{ env.args.glabHost }}"
-    snapshot: true # cache command value
+  # gitlab: # TODO? conditional?
+  #   command: glab config get token --host "${{ env.args.glabHost }}"
+  #   snapshot: true # cache command value
 
-bindings:
-  gitlab:
-    apiKey:
-      domains:
-        - ${{ env.args.glabHost }}
+# bindings:
+#   gitlab:
+#     apiKey:
+#       domains:
+#         - ${{ env.args.glabHost }}
 
-env:
-  GITLAB_HOST: ${{ env.args.glabHost }}
+# env:
+#   GITLAB_HOST: ${{ env.args.glabHost }}
 
 workspace:
   path: ${{ env.projectDir }}
