@@ -80,6 +80,10 @@ First of all, clone this repo and `git submodule update --init`.
 
 ### New sandbox
 
+> [!TIP]
+> To start, stop and list sandboxes per repo (OpenCode or Claude Code) with a cap on RAM,
+> and reach them remotely over Tailscale, use [`agent`](./README.agent.md).
+
 1. Launch new OpenCode sandbox(es) with `sbx-opencode-new`
    - You'll get a **one-time pairing link** for the Web, Desktop or Mobile apps _(clients)_
    - If you want to pair another client: run `PORT=<sandbox-port> sbx-opencode-pair` (find the port with `sbx ls`)

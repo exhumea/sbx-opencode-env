@@ -1,5 +1,6 @@
 #!/bin/bash
-# Usage: [PORT=<custom-port>] [HOST=<custom-hostname>] [BUILD_ONLY=1] $0 [extra sbx env args]
+# Usage: [PORT=<custom-port>] [HOST=<custom-hostname>] [HOST_IP=<bind-ip>] [SBX_NAME=<sandbox-name>]
+#        [NO_PAIR=1] [BUILD_ONLY=1] $0 [extra sbx env args]
 
 set -euo pipefail
 
@@ -32,6 +33,7 @@ FREEPI_VERSION=${FREEPI_VERSION:-$(curl -fsSL https://registry.npmjs.org/free-pi
 env_args=(
   "${ENV_ARGS[@]}"
   --env-arg hostPort="$PORT"
+  --env-arg hostIP="${HOST_IP:-0.0.0.0}"
   --env-arg opencodeApiKey="${OPENCODE_API_KEY:-}" # <!> not secret
   --env-arg cloudflareAccountId="${CLOUDFLARE_ACCOUNT_ID:-}"
   --env-arg freePiVersion="$FREEPI_VERSION"
@@ -47,12 +49,21 @@ if [ "${BUILD_ONLY:-}" = 1 ]; then
   exit 0
 fi
 
-# SSH-agent filtering (true run only)
-ssh_auth_sock=$(sbx_start_ssh_agent_filter "/tmp/sbx-oc-${PORT}-ssh")
+SBX_NAME=${SBX_NAME:-oc-$PORT}
 
+# SSH-agent filtering (true run only): reuse the live filtered agent of this sandbox, if any
+ssh_dir="/tmp/sbx-$SBX_NAME-ssh"
+ssh_auth_sock=$(sbx_find_ssh_agent_socket "$ssh_dir")
+if [ -z "$ssh_auth_sock" ]; then
+  ssh_auth_sock=$(sbx_start_ssh_agent_filter "$ssh_dir")
+fi
+
+echo SBX_NAME="$SBX_NAME"
 echo PORT="$PORT"
 echo SSH_AUTH_SOCK="$ssh_auth_sock"
 
 # Unfortunately SSH_AUTH_SOCK is needed everywhere (even for re-pairing)
-SSH_AUTH_SOCK="$ssh_auth_sock" sbx env run "${ENV_FILES[@]}" --force --detach --name "oc-$PORT" "${env_args[@]}" "${@}"
-SSH_AUTH_SOCK="$ssh_auth_sock" sbx exec -it "oc-$PORT" /bin/bash -c "opencode pair --url 'http://$HOST:$PORT'"
+SSH_AUTH_SOCK="$ssh_auth_sock" sbx env run "${ENV_FILES[@]}" --force --detach --name "$SBX_NAME" "${env_args[@]}" "${@}"
+if [ "${NO_PAIR:-}" != 1 ]; then
+  SSH_AUTH_SOCK="$ssh_auth_sock" sbx exec -it "$SBX_NAME" /bin/bash -c "opencode pair --url 'http://$HOST:$PORT'"
+fi
