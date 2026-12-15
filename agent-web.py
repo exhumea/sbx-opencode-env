@@ -7,6 +7,7 @@ Standard library only. Every action runs the `agent` script, so the rules
 """
 
 import argparse
+import base64
 import html
 import json
 import os
@@ -154,7 +155,9 @@ def job_state(name):
 
 
 def start_job(name, what, cmd, cwd=None):
-    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    # logs hold one-time pairing links: keep them private
+    STATE_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+    STATE_DIR.chmod(0o700)
     log = STATE_DIR / f"{name}.log"
     with jobs_lock:
         job = jobs.get(name)
@@ -217,10 +220,10 @@ def page(body, refresh=False):
     return f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">{meta}
 <meta name="apple-mobile-web-app-capable" content="yes"><title>Agents</title>
-<style>{CSS}</style></head><body><main>{body}</main></body></html>"""
+<style>{CSS}</style></head><body><main>{body}</main><script>for (const p of document.querySelectorAll("pre")) p.scrollTop = p.scrollHeight;for (const d of document.querySelectorAll("details")) d.addEventListener("toggle", () => {{ for (const p of d.querySelectorAll("pre")) p.scrollTop = p.scrollHeight; }});</script></body></html>"""
 
 
-def render_kind(repo, kind, sbx, host):
+def render_kind(repo, kind, sbx, host, open_term=False):
     name = f"{PREFIX[kind]}-{slug(repo)}"
     box = sbx.get(name)
     status = box["status"] if box else "none"
@@ -247,7 +250,7 @@ def render_kind(repo, kind, sbx, host):
             if screen:
                 parts.append(button("/keys", "Reconnect", repo=repo, keys="rc"))
                 parts.append(button("/keys", "Press Enter", repo=repo, keys="enter"))
-                extra = (f'<details><summary>Terminal (session “{esc(slug(repo))} (sbx)”)</summary>'
+                extra = (f'<details{" open" if open_term else ""}><summary>Terminal (session “{esc(slug(repo))} (sbx)”)</summary>'
                          f"<pre>{esc(screen[-2500:])}</pre></details>")
             else:
                 extra = '<div class="note">No tmux session: Claude is not attached, restart it.</div>'
@@ -290,7 +293,7 @@ def render_system():
     return f'<div class="card"><div class="stats">{"".join(cells)}</div></div>'
 
 
-def render_home(message=""):
+def render_home(message="", open_term=""):
     sbx = sandboxes()
     host = ts_host()
     running = sum(1 for s in sbx.values() if s["status"] == "running")
@@ -301,10 +304,10 @@ def render_home(message=""):
     for repo in sorted(names, key=lambda r: (r not in has, r.lower())):
         rows = []
         for kind in KINDS:
-            row, busy = render_kind(repo, kind, sbx, host)
+            row, busy = render_kind(repo, kind, sbx, host, open_term == repo)
             rows.append(row)
             any_busy |= bool(busy)
-        cards.append(f'<div class="card"><div class="repo">{esc(repo)}</div>{"".join(rows)}</div>')
+        cards.append(f'<div class="card" id="{esc(slug(repo))}"><div class="repo">{esc(repo)}</div>{"".join(rows)}</div>')
     msg = f'<div class="card">{message}</div>' if message else ""
     power = (f"<div class='card'><div class='repo'>Machine</div><div class='row'>"
              f"{button('/shutdown', 'Shut down…', 'danger')}</div></div>")
@@ -324,39 +327,39 @@ def render_confirm(repo, kind, oldest, running):
     return page(body)
 
 
+def app_pair_link(link):
+    """Turn http://host:port/auth/connect/<code> into the link the official
+    OpenCode iOS app opens: https://opencode.ai/pair#<base64url {"code","urls"}>
+    (experimental in OpenCode, iOS only for now)."""
+    m = re.match(r"(https?://[^/]+)/auth/connect/([^/?#]+)$", link)
+    if not m:
+        return None
+    payload = json.dumps({"code": m.group(2), "urls": [m.group(1)]}, separators=(",", ":"))
+    return "https://opencode.ai/pair#" + base64.urlsafe_b64encode(payload.encode()).decode().rstrip("=")
+
+
 def render_pair(repo):
     t, out = pairings.get(slug(repo), (0, ""))
-    links = list(dict.fromkeys(URL_RE.findall(out)))
-    btns = "".join(f'<div class="row"><a class="btn primary" href="{esc(u)}">{esc(u[:60])}…</a></div>'
-                   for u in links) or "<div class='note'>No link found in the output below.</div>"
-    body = (f"<h1>Pair OpenCode · {esc(repo)}</h1><div class='card'>One-time links: tap one on the device "
-            f"to pair.{btns}<details><summary>Output</summary><pre>{esc(out)}</pre></details>"
+    links = [u for u in dict.fromkeys(URL_RE.findall(out)) if "/" in u.split("://", 1)[1]]
+    if links:
+        link = links[0]
+        app = app_pair_link(link)
+        app_btn = f"<a class='btn primary' href='{esc(app)}'>Open in OpenCode app</a>" if app else ""
+        content = (f"<div class='row'>{app_btn}<a class='btn' href='{esc(link)}'>Pair this browser</a></div>"
+                   f"<div class='note'>The app button works with the official OpenCode app on iPhone. "
+                   f"If it opens a web page instead, use the copy option below.</div>"
+                   f"<div class='note'>Or copy the link (tap, select all, copy) "
+                   f"and paste it in the app:</div>"
+                   f"<input readonly value='{esc(link)}' onclick='this.select()' "
+                   f"style='width:100%;font-size:.85rem;padding:8px;margin-top:6px'>"
+                   f"<div class='note'>Works once, expires in 5 minutes. Need another device? "
+                   f"Tap Pair app again.</div>")
+    else:
+        content = f"<div class='err'>No pairing link: see the output below.</div>"
+    body = (f"<h1>Pair OpenCode · {esc(repo)}</h1><div class='card'>{content}"
+            f"<details><summary>Output</summary><pre>{esc(out)}</pre></details>"
             f"<div class='row'><a class='btn' href='/'>Back</a></div></div>")
     return page(body)
-
-
-def render_shutdown_confirm():
-    running = [n for n, b in sandboxes().items() if b["status"] == "running"]
-    allowed = can_power_off()
-    if allowed != "yes":
-        return page(f"<h1>Shut down</h1><div class='card'>This user may not power off the machine "
-                    f"without a password (logind says <b>{esc(allowed)}</b>). Allow it once with a "
-                    f"polkit rule: see <i>README.agent.md</i>, section “Shutdown button”."
-                    f"<div class='row'><a class='btn' href='/'>Back</a></div></div>")
-    lst = "".join(f"<li>{esc(n)}</li>" for n in running) or "<li>none</li>"
-    return page(f"<h1>Shut down the machine?</h1><div class='card'>Running sandboxes are stopped first "
-                f"(their state is kept):<ul>{lst}</ul>You will need physical access (power cycle) to "
-                f"start it again.<div class='row'>"
-                f"{button('/shutdown', 'Shut down now', 'primary', confirm='1')}"
-                f"<a class='btn' href='/'>Cancel</a></div></div>")
-
-
-def shutdown():
-    for name, box in sandboxes().items():
-        if box["status"] == "running":
-            run(["tmux", "kill-session", "-t", name])
-            run(["sbx", "stop", name], timeout=120)
-    run(["systemctl", "poweroff"])
 
 
 # --- actions ---------------------------------------------------------------
@@ -374,12 +377,7 @@ def action_up(repo, kind, confirm):
 
 
 def action_pair(repo):
-    name = f"oc-{slug(repo)}"
-    box = sandboxes().get(name)
-    if not box or box["status"] != "running":
-        return None
-    port = (box.get("ports") or [{}])[0].get("host_port")
-    res = run(["sbx", "exec", name, "opencode", "pair", "--url", f"http://{ts_host()}:{port}"], timeout=60)
+    res = run([AGENT, "pair", repo], timeout=150)
     pairings[slug(repo)] = (time.time(), (res.stdout or "") + (res.stderr or ""))
     return render_pair(repo)
 
@@ -411,15 +409,16 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def redirect(self):
+    def redirect(self, location="/"):
         self.send_response(303)
-        self.send_header("Location", "/")
+        self.send_header("Location", location)
         self.end_headers()
 
     def do_GET(self):
         if urlparse(self.path).path != "/":
             return self.send_html(page("<h1>Not found</h1><a href='/'>Home</a>"), 404)
-        self.send_html(render_home())
+        term = parse_qs(urlparse(self.path).query).get("term", [""])[0]
+        self.send_html(render_home(open_term=term if term in repos() else ""))
 
     def do_POST(self):
         # Refuse cross-site form posts (another page making the phone browser post here)
@@ -451,6 +450,8 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/keys":
             action_keys(repo, form.get("keys", ""))
             time.sleep(1)
+            # back with this repo's terminal still open
+            return self.redirect(f"/?term={quote(repo)}#{slug(repo)}")
         else:
             return self.send_html(page("<h1>Unknown action</h1><a href='/'>Home</a>"), 400)
         if result:

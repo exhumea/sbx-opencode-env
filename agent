@@ -98,6 +98,21 @@ stop_sandbox() { # <name>
   echo "stopped $1"
 }
 
+# Start the OpenCode server if needed and print a one-time pairing link (5 min).
+# 'opencode pair' sometimes rejects a running server it did not just start (it
+# then fails after ~30 s on the busy port): restart the server and retry once.
+opencode_pair() { # <sandbox> <host> <port>
+  # shellcheck disable=SC2016 # expanded inside the sandbox
+  sbx exec "$1" bash -c '
+    if out=$(opencode pair --url "$1" 2>&1); then echo "$out"; exit 0; fi
+    echo "(restarting the OpenCode server, then pairing again)"
+    opencode service stop >/dev/null 2>&1
+    pkill -f "^[^ ]*/opencode serve --service" || true
+    sleep 1
+    opencode pair --url "$1"
+  ' _ "http://$2:$3"
+}
+
 # Warn when the cap is reached and offer to stop the least recently used sandbox
 ensure_room() { # <name being started> <assume yes>
   local target=$1 yes=$2 running count oldest answer
@@ -128,9 +143,13 @@ cmd_up() {
   name=$(sbx_name "$kind")
   existed=$(sbx_status "$name")
 
-  if [ "$existed" = running ] && { [ "$kind" = opencode ] || tmux has-session -t "$name" 2>/dev/null; }; then
+  if [ "$existed" = running ] && [ "$kind" = opencode ]; then
+    echo "$name is already running; making sure its server is up..."
+    opencode_pair "$name" "$(ts_host)" "$(repo_port)"
+    return 0
+  fi
+  if [ "$existed" = running ] && tmux has-session -t "$name" 2>/dev/null; then
     echo "$name is already running"
-    cmd_ls
     return 0
   fi
   ensure_room "$name" "$yes"
@@ -140,12 +159,13 @@ cmd_up() {
       local port host ip
       port=$(repo_port) host=$(ts_host) ip=$(ts_ip)
       [ -n "$ip" ] || die "Tailscale is not up (no IPv4 address)"
-      # Pair only when the sandbox is created (a resumed one keeps its pairing),
-      # and only from a terminal ('agent pair' or the web page's button otherwise)
-      local no_pair=
-      if [ -n "$existed" ] || ! [ -t 0 ]; then no_pair=1; fi
       (cd "$repo_dir" && SBX_NAME="$name" PORT="$port" HOST="$host" HOST_IP="$ip" \
-        NO_PAIR=$no_pair "$SCRIPT_DIR"/sbx-opencode-new)
+        NO_PAIR=1 "$SCRIPT_DIR"/sbx-opencode-new)
+      # 'opencode pair' also starts the OpenCode server, which a resumed sandbox
+      # does not do by itself (never use 'opencode service start': pair then
+      # rejects that server and fails on the busy port)
+      echo "Starting OpenCode server..."
+      opencode_pair "$name" "$host" "$port"
       echo
       echo "OpenCode for $repo_slug: http://$host:$port"
       ;;
@@ -194,7 +214,7 @@ cmd_pair() {
   name=$(sbx_name opencode)
   [ "$(sbx_status "$name")" = running ] || die "$name is not running (agent up $repo_slug opencode)"
   port=$(sbx_json | jq -r --arg n "$name" '.[] | select(.name == $n) | .ports[0].host_port')
-  SBX_NAME="$name" PORT="$port" HOST=$(ts_host) exec "$SCRIPT_DIR"/sbx-opencode-pair
+  opencode_pair "$name" "$(ts_host)" "$port"
 }
 
 cmd_web() {
