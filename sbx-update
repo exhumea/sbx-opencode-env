@@ -3,11 +3,13 @@
 
 set -euo pipefail
 
+THIS_DIR=$(dirname "$(readlink -f "$0")")
 SBX_USER_INSTALL_DIR=${SBX_USER_INSTALL_DIR:-"$HOME/.local/opt/sbx"}
+SBX_STABLE=${SBX_STABLE:-1}
 
 cur_version=$({ sbx --version 2>/dev/null || echo '_ _ /'; } | cut -d' ' -f3)
-gh_version=$(gh release view -R docker/sbx-releases --json tagName --jq .tagName)
-if [ "$gh_version" = "$cur_version" ]; then
+gh_version=$(gh release list -R docker/sbx-releases -L 1 --exclude-pre-releases="$SBX_STABLE" --json tagName --jq '.[0].tagName')
+if [ "$gh_version" = "$cur_version" ] || { [ "$SBX_STABLE" = "0" ] && [[ "$(cut -d- -f3- <<<"$cur_version")" = "g$(cut -d- -f3- <<<"$gh_version")"* ]]; }; then
   echo "sbx: already up-to-date ($cur_version)"
   exit 0
 fi
@@ -37,7 +39,11 @@ fi
 fname=DockerSandboxes-linux-$arch-$compat_distro.deb
 
 tmpdir=$(mktemp -d /tmp/sbx-upd-XXXXXXXXXX)
-gh release download -R docker/sbx-releases -p "$fname" -D "$tmpdir"
+
+if [ "$SBX_STABLE" = "0" ]; then
+  gh_version=nightly # the tagged version only contains macOS assets unlike rolling nightly tag
+fi
+gh release download -R docker/sbx-releases -p "$fname" -D "$tmpdir" "$gh_version"
 
 if [ "${SBX_FORCE_AS_USER:-}" != "1" ] && id -nG "$USER" | grep -qwE 'sudo|admin'; then
   # On Ubuntu, system installation should rather be performed from official APT repository
@@ -58,9 +64,11 @@ if ! grep -qF 'LD_LIBRARY_PATH="$SBX_USER_INSTALL_DIR/libexec:' "$HOME/.bashrc";
   cat >>"$HOME/.bashrc" <<EOF
 
 # sbx
+export PATH="$THIS_DIR:\$PATH"
+export SBX_STABLE="$SBX_STABLE"
 export SBX_USER_INSTALL_DIR="$SBX_USER_INSTALL_DIR"
-export PATH="\$SBX_USER_INSTALL_DIR/bin:\$PATH"
 export LD_LIBRARY_PATH="\$SBX_USER_INSTALL_DIR/libexec:\$LD_LIBRARY_PATH"
+export PATH="\$SBX_USER_INSTALL_DIR/bin:\$PATH"
 EOF
   echo "updated your ~/.bashrc, please source it" >&2
 fi
