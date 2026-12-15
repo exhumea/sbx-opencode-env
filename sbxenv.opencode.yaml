@@ -7,6 +7,9 @@ args:
   hostPort:
     required: true
     description: 'Host port for OpenCode service'
+  hostIP:
+    default: '0.0.0.0'
+    description: 'Host IP the OpenCode port is bound to (e.g. Tailscale IP)'
   defaultModel:
     # cf. <https://models.dev/providers/opencode/>
     default: 'opencode/deepseek-v4.1-flash-free'
@@ -35,7 +38,7 @@ kits:
 ports:
   - sandbox: 4123
     host: ${{ env.args.hostPort }}
-    hostIP: 0.0.0.0 # <!> should only run on trusted networks
+    hostIP: ${{ env.args.hostIP }} # <!> 0.0.0.0 should only run on trusted networks
 
 env:
   FREEPI_VERSION: ${{ env.args.freePiVersion }}
@@ -43,3 +46,18 @@ env:
   OPENCODE_IMAGE_MODEL: ${{ env.args.defaultImageModel }}
   OPENCODE_API_KEY: ${{ env.args.opencodeApiKey }} # auth proxy does NOT work for this provider (TLS fingerprinting)
   CLOUDFLARE_ACCOUNT_ID: ${{ env.args.cloudflareAccountId }}
+
+# Kit credentials are withheld unless bound (unlike the built-in claude agent,
+# which binds GitHub implicitly), so the proxy would not inject them:
+# - github: token for 'gh' (e.g. 'gh pr create'), from the 'github' secret in sbxenv.yaml
+# - openrouter: model calls, from the global secret ('sbx secret set -g openrouter')
+bindings:
+  github:
+    apiKey:
+      domains:
+        - api.github.com
+        - github.com
+  openrouter:
+    apiKey:
+      domains:
+        - openrouter.ai
