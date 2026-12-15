@@ -59,6 +59,31 @@ The page refreshes itself while something starts. It does not survive a reboot:
 run `agent web` again (`agent web stop` stops it, `agent web fg` runs it in the
 foreground). Anyone on your tailnet can use it, so keep the tailnet to your own devices.
 
+At the top, the page shows CPU (and its clock: below max means throttling),
+RAM, disk and temperature. At the bottom, **Shut down…** stops the running
+sandboxes, then powers the machine off (after a confirmation).
+
+##### Shutdown button
+
+By default, a user needs a password to power off: the page says so instead of
+shutting down. To allow your user only, install this polkit rule once
+(replace `<user>` with your login name):
+
+```bash
+sudo tee /etc/polkit-1/rules.d/50-agent-web-poweroff.rules <<'RULE'
+polkit.addRule(function (action, subject) {
+  if ((action.id == "org.freedesktop.login1.power-off" ||
+       action.id == "org.freedesktop.login1.power-off-multiple-sessions") &&
+      subject.user == "<user>") {
+    return polkit.Result.YES;
+  }
+});
+RULE
+```
+
+Check with `busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager CanPowerOff`:
+it should answer `"yes"`. Remove the file to take the permission back.
+
 #### Over SSH
 
 From your phone or laptop, SSH to the machine over Tailscale and run one command

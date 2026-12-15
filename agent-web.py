@@ -96,6 +96,53 @@ def free_ram():
     return "?"
 
 
+def cpu_percent(interval=0.25):
+    def sample():
+        with open("/proc/stat") as f:
+            vals = [int(v) for v in f.readline().split()[1:]]
+        return vals[3] + vals[4], sum(vals)  # idle + iowait, total
+    i1, t1 = sample()
+    time.sleep(interval)
+    i2, t2 = sample()
+    return 100 * (1 - (i2 - i1) / max(t2 - t1, 1))
+
+
+def system_stats():
+    mem = {}
+    with open("/proc/meminfo") as f:
+        for line in f:
+            k, v = line.split(":", 1)
+            mem[k] = int(v.split()[0]) * 1024
+    disk = shutil.disk_usage("/")
+    temp = None
+    try:
+        temp = int(Path("/sys/class/thermal/thermal_zone0/temp").read_text()) / 1000
+    except (OSError, ValueError):
+        pass
+    freq = None
+    try:
+        cur = int(Path("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq").read_text())
+        top = int(Path("/sys/devices/system/cpu/cpu0/cpufreq/cpuinfo_max_freq").read_text())
+        freq = (cur / 1e6, top / 1e6)
+    except (OSError, ValueError):
+        pass
+    return {
+        "cpu": cpu_percent(), "load": os.getloadavg(), "cores": os.cpu_count() or 1,
+        "mem_used": mem["MemTotal"] - mem["MemAvailable"], "mem_total": mem["MemTotal"],
+        "disk_used": disk.used, "disk_total": disk.total, "temp": temp, "freq": freq,
+    }
+
+
+def can_power_off():
+    out = run(["busctl", "call", "org.freedesktop.login1", "/org/freedesktop/login1",
+               "org.freedesktop.login1.Manager", "CanPowerOff"]).stdout
+    return out.split('"')[1] if '"' in out else "unknown"
+
+
+def gib(n):
+    return f"{n / 2**30:.1f}"
+
+
 def job_state(name):
     with jobs_lock:
         job = jobs.get(name)
@@ -147,6 +194,12 @@ pre { white-space:pre-wrap; word-break:break-word; font-size:.75rem; background:
   padding:8px; max-height:220px; overflow:auto; margin:8px 0 0; }
 details summary { color:var(--mute); font-size:.85rem; margin-top:8px; cursor:pointer; }
 .note { color:var(--mute); font-size:.85rem; margin-top:6px; }
+.stats { display:grid; grid-template-columns:repeat(2,1fr); gap:10px; }
+.stat .label { color:var(--mute); font-size:.8rem; }
+.stat .value { font-size:1.05rem; font-weight:600; }
+.bar { height:6px; border-radius:3px; background:var(--line); margin-top:4px; overflow:hidden; }
+.bar > div { height:100%; background:var(--accent); }
+.bar.warn > div { background:var(--warn); } .bar.danger > div { background:var(--danger); }
 """
 
 
@@ -211,6 +264,32 @@ def render_kind(repo, kind, sbx, host):
     return "".join(parts) + extra, busy
 
 
+def stat(label, value, pct=None, warn=70, danger=90, sub=""):
+    bar = ""
+    if pct is not None:
+        level = "danger" if pct >= danger else "warn" if pct >= warn else ""
+        bar = f'<div class="bar {level}"><div style="width:{min(max(pct, 0), 100):.0f}%"></div></div>'
+    sub = f'<div class="label">{esc(sub)}</div>' if sub else ""
+    return f'<div class="stat"><div class="label">{esc(label)}</div><div class="value">{esc(value)}</div>{bar}{sub}</div>'
+
+
+def render_system():
+    st = system_stats()
+    cells = [
+        stat("CPU", f"{st['cpu']:.0f} %", st["cpu"],
+             sub=f"load {st['load'][0]:.1f} / {st['cores']} cores"
+                 + (f" · {st['freq'][0]:.1f}/{st['freq'][1]:.1f} GHz" if st["freq"] else "")),
+        stat("RAM", f"{gib(st['mem_used'])} / {gib(st['mem_total'])} GiB",
+             100 * st["mem_used"] / st["mem_total"], warn=75, danger=90),
+        stat("Disk /", f"{gib(st['disk_used'])} / {gib(st['disk_total'])} GiB",
+             100 * st["disk_used"] / st["disk_total"], warn=80, danger=92),
+        stat("Temperature", f"{st['temp']:.0f} °C" if st["temp"] is not None else "?",
+             st["temp"], warn=70, danger=80, sub="throttles from ~80-85 °C") if st["temp"] is not None
+        else stat("Temperature", "?"),
+    ]
+    return f'<div class="card"><div class="stats">{"".join(cells)}</div></div>'
+
+
 def render_home(message=""):
     sbx = sandboxes()
     host = ts_host()
@@ -227,8 +306,10 @@ def render_home(message=""):
             any_busy |= bool(busy)
         cards.append(f'<div class="card"><div class="repo">{esc(repo)}</div>{"".join(rows)}</div>')
     msg = f'<div class="card">{message}</div>' if message else ""
-    body = (f"<h1>Agents</h1><div class='sub'>running {running}/{MAX_RUNNING} · RAM available "
-            f"{esc(free_ram())} · <a href='/'>refresh</a></div>{msg}{''.join(cards)}")
+    power = (f"<div class='card'><div class='repo'>Machine</div><div class='row'>"
+             f"{button('/shutdown', 'Shut down…', 'danger')}</div></div>")
+    body = (f"<h1>Agents</h1><div class='sub'>running {running}/{MAX_RUNNING} sandboxes · "
+            f"<a href='/'>refresh</a></div>{render_system()}{msg}{''.join(cards)}{power}")
     return page(body, refresh=any_busy)
 
 
@@ -252,6 +333,30 @@ def render_pair(repo):
             f"to pair.{btns}<details><summary>Output</summary><pre>{esc(out)}</pre></details>"
             f"<div class='row'><a class='btn' href='/'>Back</a></div></div>")
     return page(body)
+
+
+def render_shutdown_confirm():
+    running = [n for n, b in sandboxes().items() if b["status"] == "running"]
+    allowed = can_power_off()
+    if allowed != "yes":
+        return page(f"<h1>Shut down</h1><div class='card'>This user may not power off the machine "
+                    f"without a password (logind says <b>{esc(allowed)}</b>). Allow it once with a "
+                    f"polkit rule: see <i>README.agent.md</i>, section “Shutdown button”."
+                    f"<div class='row'><a class='btn' href='/'>Back</a></div></div>")
+    lst = "".join(f"<li>{esc(n)}</li>" for n in running) or "<li>none</li>"
+    return page(f"<h1>Shut down the machine?</h1><div class='card'>Running sandboxes are stopped first "
+                f"(their state is kept):<ul>{lst}</ul>You will need physical access (power cycle) to "
+                f"start it again.<div class='row'>"
+                f"{button('/shutdown', 'Shut down now', 'primary', confirm='1')}"
+                f"<a class='btn' href='/'>Cancel</a></div></div>")
+
+
+def shutdown():
+    for name, box in sandboxes().items():
+        if box["status"] == "running":
+            run(["tmux", "kill-session", "-t", name])
+            run(["sbx", "stop", name], timeout=120)
+    run(["systemctl", "poweroff"])
 
 
 # --- actions ---------------------------------------------------------------
@@ -323,11 +428,18 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_html(page("<h1>Forbidden</h1>"), 403)
         length = int(self.headers.get("Content-Length") or 0)
         form = {k: v[0] for k, v in parse_qs(self.rfile.read(length).decode()).items()}
+        path = urlparse(self.path).path
+        if path == "/shutdown":
+            if form.get("confirm") != "1" or can_power_off() != "yes":
+                return self.send_html(render_shutdown_confirm())
+            threading.Thread(target=shutdown, daemon=False).start()
+            return self.send_html(page("<h1>Shutting down…</h1><div class='card'>Stopping sandboxes, "
+                                       "then powering off. This page will stop answering.</div>"))
+
         repo, kind = form.get("repo", ""), form.get("kind", "")
         if repo not in repos() or (kind and kind not in KINDS):
             return self.send_html(page("<h1>Unknown repo or agent</h1><a href='/'>Home</a>"), 400)
 
-        path = urlparse(self.path).path
         result = None
         if path == "/up" and kind:
             result = action_up(repo, kind, form.get("confirm") == "1")
