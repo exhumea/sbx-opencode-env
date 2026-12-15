@@ -25,6 +25,8 @@ First of all, clone this repo and `git submodule update --init`.
 
 #### Post-installation steps
 
+
+
 1. Run `sbx login` (after [creating your Docker account if needed](https://app.docker.com/signup))
    - Run `sbx policy init allow-all` to allow all outgoing network traffic from sandboxes by default
    - Run `sbx diagnose` to spot any issue in your setup
@@ -32,6 +34,10 @@ First of all, clone this repo and `git submodule update --init`.
      - `sbx settings set telemetry.disabled true`
      - `sbx settings set model.server.enabled false`
      - `sbx settings set clone.originFromSource true`
+
+Also to allow remote control
+`sbx settings set claude.remoteControl true`
+
 
 2. Install some skills with [`npx skills add -g`](https://www.skills.sh/), and then import them in `sbx` with `sbx skills import -f`
    - Later on, you may update your skills with `npx -yq skills update -g` and then `sbx skills import -f`
