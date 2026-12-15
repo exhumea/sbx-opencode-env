@@ -25,6 +25,7 @@ agent rm <repo> [opencode|claude]      # delete the sandbox
 agent attach <repo>                    # open the Claude tmux session (Ctrl-b d to leave it)
 agent pair <repo>                      # pair another OpenCode client
 agent ls                               # list sandboxes, how to reach them, RAM left
+agent web [stop|fg]                    # phone web page (see below)
 ```
 
 - `<repo>` is a path, or a folder name under `~/repos` (change it with `AGENT_REPOS_DIR`).
@@ -33,6 +34,32 @@ agent ls                               # list sandboxes, how to reach them, RAM 
   repo can have one of each.
 
 ### Using it remotely
+
+#### From the web page (easiest on a phone)
+
+Run `agent web` once on the machine: it starts a small web server
+(`agent-web.py`, Python standard library only) in the tmux session `agent-web`,
+bound to the machine's **Tailscale IP only**, and prints its URL, e.g.
+`http://<machine>.<tailnet>.ts.net:8484` (change the port with `AGENT_WEB_PORT`).
+Open it on your phone and add it to your home screen.
+
+The page lists the git repos under `~/repos`, with for each one:
+
+- **Start** / **Resume** for OpenCode or Claude: runs `agent up`. When 2 sandboxes
+  already run, the page asks to stop the least recently used one first.
+- **Open** (OpenCode): the repo's fixed URL. **Pair app** prints one-time pairing
+  links to tap on the device to pair (needed once per device).
+- **Open in Claude**: the Remote Control session link when found in the terminal,
+  otherwise the Claude app's session list (look for `<repo> (sbx)`).
+  **Reconnect** types `/remote-control` in the session if Remote Control dropped;
+  **Press Enter** answers a prompt; the terminal screen is under **Terminal**.
+- **Stop**: runs `agent down`.
+
+The page refreshes itself while something starts. It does not survive a reboot:
+run `agent web` again (`agent web stop` stops it, `agent web fg` runs it in the
+foreground). Anyone on your tailnet can use it, so keep the tailnet to your own devices.
+
+#### Over SSH
 
 From your phone or laptop, SSH to the machine over Tailscale and run one command
 (`-t` so that `agent` can ask questions):
@@ -46,7 +73,7 @@ ssh -t <machine> agent up GareDeLyon opencode
 - Each repo gets a **fixed port** (derived from its name; override with
   `AGENT_PORT`), so its URL never changes: save it once in the OpenCode app.
   `agent up` and `agent ls` print it, e.g. `http://<machine>.<tailnet>.ts.net:46200`.
-- On the first start of a sandbox, `agent up` runs `opencode pair` to pair the
+- On the first start of a sandbox from a terminal, `agent up` runs `opencode pair` to pair the
   app. A resumed sandbox is not paired again; to pair another client, run `agent pair <repo>`.
 
 #### Claude Code

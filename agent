@@ -9,12 +9,14 @@
 #   agent attach <repo>                    attach to the Claude tmux session
 #   agent pair <repo>                      pair another OpenCode client
 #   agent ls                               list sandboxes and how to reach them
+#   agent web [stop|fg]                    phone page over Tailscale (in tmux session 'agent-web')
 #
 # <repo> is a path, or a folder name under $AGENT_REPOS_DIR (default ~/repos).
 # OpenCode: fixed port per repo, bound to the Tailscale IP; open the printed URL.
 # Claude: runs in tmux with Remote Control on, so it shows up in the Claude app.
 #
-# Env: AGENT_MAX_RUNNING (default 2), AGENT_REPOS_DIR, AGENT_PORT (override port)
+# Env: AGENT_MAX_RUNNING (default 2), AGENT_REPOS_DIR, AGENT_PORT (override port),
+#      AGENT_WEB_PORT (default 8484)
 
 set -euo pipefail
 
@@ -138,9 +140,12 @@ cmd_up() {
       local port host ip
       port=$(repo_port) host=$(ts_host) ip=$(ts_ip)
       [ -n "$ip" ] || die "Tailscale is not up (no IPv4 address)"
-      # Pair only when the sandbox is created; a resumed one keeps its pairing
+      # Pair only when the sandbox is created (a resumed one keeps its pairing),
+      # and only from a terminal ('agent pair' or the web page's button otherwise)
+      local no_pair=
+      if [ -n "$existed" ] || ! [ -t 0 ]; then no_pair=1; fi
       (cd "$repo_dir" && SBX_NAME="$name" PORT="$port" HOST="$host" HOST_IP="$ip" \
-        NO_PAIR=$([ -n "$existed" ] && echo 1) "$SCRIPT_DIR"/sbx-opencode-new)
+        NO_PAIR=$no_pair "$SCRIPT_DIR"/sbx-opencode-new)
       echo
       echo "OpenCode for $repo_slug: http://$host:$port"
       ;;
@@ -192,6 +197,22 @@ cmd_pair() {
   SBX_NAME="$name" PORT="$port" HOST=$(ts_host) exec "$SCRIPT_DIR"/sbx-opencode-pair
 }
 
+cmd_web() {
+  local session=agent-web port=${AGENT_WEB_PORT:-8484}
+  case ${1:-} in
+    stop) tmux kill-session -t "$session" 2>/dev/null && echo "stopped agent web" || echo "agent web is not running" ;;
+    fg) exec python3 "$SCRIPT_DIR"/agent-web.py --port "$port" ;;
+    "")
+      if ! tmux has-session -t "$session" 2>/dev/null; then
+        tmux new-session -d -s "$session" "python3 '$SCRIPT_DIR'/agent-web.py --port '$port'; echo; read -rp 'agent web exited, press Enter to close'"
+        sleep 1
+      fi
+      echo "agent web: http://$(ts_host):$port (logs: tmux attach -t $session)"
+      ;;
+    *) usage 1 ;;
+  esac
+}
+
 cmd_ls() {
   local host
   host=$(ts_host)
@@ -214,6 +235,7 @@ case ${1:-} in
   rm) shift; cmd_rm "$@" ;;
   attach) shift; cmd_attach "$@" ;;
   pair) shift; cmd_pair "$@" ;;
+  web) shift; cmd_web "$@" ;;
   ls | "") cmd_ls ;;
   -h | --help | help) usage ;;
   *) usage 1 ;;
